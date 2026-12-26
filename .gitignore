@@ -1,0 +1,4 @@
+node_modules/
+*.tgz
+/east.txt
+/west.txt

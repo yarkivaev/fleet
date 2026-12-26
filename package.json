@@ -1,0 +1,11 @@
+{
+  "name": "@yarkivaev/fleet",
+  "version": "0.1.0",
+  "description": "Converge distributed systems to a declared state, one change at a time",
+  "type": "module",
+  "exports": { ".": "./src/index.js", "./etcd": "./src/etcd.js" },
+  "files": ["src", "examples"],
+  "engines": { "node": ">=22" },
+  "repository": "github:yarkivaev/fleet",
+  "scripts": { "test": "node --test test/core.test.js" }
+}
