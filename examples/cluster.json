@@ -1,0 +1,11 @@
+{
+  "node": "west",
+  "namespace": "fleet-system",
+  "allow": [
+    {
+      "apiVersion": "v1", "kind": "ConfigMap",
+      "metadata": { "name": "greeting", "namespace": "default" },
+      "create": true
+    }
+  ]
+}

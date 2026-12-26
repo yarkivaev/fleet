@@ -7,7 +7,7 @@ export function status(view, { now = Date.now(), ttl = 60000 } = {}) {
         let phase = row?.generation === view.generation ? row.phase : 'Pending';
         if (!Number.isFinite(row?.at) || now - row.at >= ttl || row.at > now + 5000) phase = 'Offline';
         return { node, phase, lastSeen: row?.at, revision: view.desired.revision,
-            applied: row?.applied, owner: view.owner === node };
+            denied: phase === 'InsufficientPermissions' ? row.denied : undefined, applied: row?.applied, owner: view.owner === node };
     });
 }
 
@@ -20,8 +20,8 @@ export async function reconcile(node, store, adapter) {
     const context = { node, generation, revision: desired.revision };
     const target = desired.nodes[node];
     const previous = view.reports[node]?.applied;
-    function report(phase, turn = 'keep') {
-        const row = { phase, generation, at: Date.now(),
+    function report(phase, turn = 'keep', denied) {
+        const row = { phase, ...(denied && { denied }), generation, at: Date.now(),
             applied: phase === 'Ready' ? desired.revision : previous ?? null };
         return store.commit(view, node, row, turn);
     }
@@ -33,6 +33,9 @@ export async function reconcile(node, store, adapter) {
         const action = await adapter.inspect(target, context);
         if (action === null) return finish('Ready', owner === node ? 'release' : 'keep');
         if (!action || typeof action !== 'object') throw new TypeError('Invalid action');
+        if (action.denied) {
+            return await report('InsufficientPermissions', 'keep', action.denied) ? 'InsufficientPermissions' : 'Conflict';
+        }
         if (owner && owner !== node) return finish('Pending');
         if (action.wait === true) return finish('Waiting', owner === node ? 'claim' : 'keep');
         if (adapter.safe && await adapter.safe(action, context) !== true) return finish('Blocked');

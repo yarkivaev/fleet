@@ -1,0 +1,9 @@
+{
+  "resources": [
+    {
+      "apiVersion": "v1", "kind": "ConfigMap",
+      "metadata": { "name": "greeting", "namespace": "default" },
+      "data": { "message": "Hello from Fleet" }
+    }
+  ]
+}
