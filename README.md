@@ -11,6 +11,13 @@ Node.js 22+, ES modules, no runtime dependencies.
 npm install github:yarkivaev/fleet
 ```
 
+## Kubernetes
+
+[Install the agent and publish your first target](KUBERNETES.md). The built-in
+adapter manages workloads, Services, ConfigMaps, Secrets and persistent volume
+claims. It checks RBAC before reporting Ready and can replace its own code
+and runtime. Use an independent local target or coordinate clusters via etcd.
+
 ## One process
 
 ```js

@@ -6,8 +6,8 @@ jobs:
   fast:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: make test-fast
@@ -16,8 +16,8 @@ jobs:
     timeout-minutes: 12
     needs: fast
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Start disposable cluster on hosted runner
@@ -33,7 +33,7 @@ jobs:
           agent() { k -n fleet-system "$@"; }
           phase() {
             for attempt in {1..60}; do
-              if agent get cm fleet-report -o jsonpath='{.data.report}' | jq -e --arg want "$1" '.phase == $want' >/dev/null; then
+              if node src/cli.js status policy.json kind-fleet-ci | jq -e --arg want "$1" '.phase == $want' >/dev/null; then
                 echo "$1"
                 return
               fi
@@ -43,13 +43,15 @@ jobs:
             agent logs deployment/fleet-agent --tail=30 || true
             return 1
           }
-          node src/cli.js install examples/cluster.json examples/target.json | k apply --server-side -f -
+          jq --slurpfile app examples/workload.json '.allow += [($app[0] | del(.spec) | .create=true)]' examples/cluster.json > policy.json
+          jq --slurpfile app examples/workload.json '.resources += $app' examples/target.json > target.json
+          node src/cli.js install policy.json target.json | k apply --server-side -f -
           agent rollout status deployment/fleet-agent --timeout=180s
           phase Ready
           test "$(k get cm greeting -o jsonpath='{.data.message}')" = 'Hello from Fleet'
           k patch role fleet-agent-fleet-system -n default --type=json -p '[{"op":"remove","path":"/rules/1"}]'
           phase InsufficientPermissions
-          node src/cli.js install examples/cluster.json examples/target.json | jq '.items[] | select(.kind=="Role")' | k apply --server-side --force-conflicts -f -
+          node src/cli.js install policy.json target.json | jq '.items[] | select(.kind=="Role")' | k apply --server-side --force-conflicts -f -
           phase Ready
           pod() { agent get pods -l app=fleet-agent -o jsonpath='{.items[0].metadata.uid}'; }
           old=$(pod)
@@ -57,8 +59,8 @@ jobs:
           image="node@sha256:${image##*sha256:}"
           echo '// Candidate release for the disposable cluster' >> src/agent.js
           node src/cli.js release "$image" > "$RUNNER_TEMP/release.json"
-          jq --slurpfile release "$RUNNER_TEMP/release.json" '.agent=$release[0]' examples/target.json > "$RUNNER_TEMP/next.json"
-          node src/cli.js desired examples/cluster.json "$RUNNER_TEMP/next.json" | k apply --server-side -f -
+          jq --slurpfile release "$RUNNER_TEMP/release.json" '.agent=$release[0]' target.json > "$RUNNER_TEMP/next.json"
+          node src/cli.js desired policy.json "$RUNNER_TEMP/next.json" | k apply --server-side -f -
           for attempt in {1..60}; do
             if [[ $(pod) != "$old" && -n $(pod) ]]; then break; fi
             sleep 2
@@ -66,4 +68,9 @@ jobs:
           agent rollout status deployment/fleet-agent --timeout=180s
           test "$(pod)" != "$old"
           test "$(agent get deployment fleet-agent -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$image"
+          phase Ready
+
+          k scale deployment sample --replicas=0
+          k wait deployment/sample --for=jsonpath='{.spec.replicas}'=1 --timeout=100s
+          k rollout status deployment/sample --timeout=120s
           phase Ready
